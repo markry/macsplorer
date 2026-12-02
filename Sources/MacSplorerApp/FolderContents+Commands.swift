@@ -1210,12 +1210,18 @@ extension FolderContents {
             }
             add(menu, "Paste", #selector(ctxPaste(_:)), target, enabled: canPaste)
             menu.addItem(.separator())
+            // The Copy commands together, as in the row and folder-tree menus.
+            add(menu, "Copy Path", #selector(ctxCopyPath(_:)), target)
+            if let folder, folder.scheme == S3Location.scheme,
+               case .prefix = S3Location.parse(folder) {
+                add(menu, "Copy Public Link", #selector(ctxCopyPublicLinkFolder(_:)), target)
+                if S3PublicLinkCommand.isBucket(folder) {
+                    add(menu, "Set Public Address…", #selector(ctxSetPublicAddressFolder(_:)), target)
+                }
+            }
+            menu.addItem(.separator())
             add(menu, "Open in Terminal", #selector(ctxTerminal(_:)), target)
             add(menu, "Reveal in Finder", #selector(ctxReveal(_:)), target)
-            add(menu, "Copy Path", #selector(ctxCopyPath(_:)), target)
-            if let folder, S3PublicLinkCommand.isBucket(folder) {
-                add(menu, "Set Public Address…", #selector(ctxSetPublicAddressFolder(_:)), target)
-            }
             menu.addItem(.separator())
             add(menu, "Calculate Folder Sizes…", #selector(ctxCalculateFolderSizesFolder(_:)), target)
             add(menu, "Get Info", #selector(ctxGetInfoFolder(_:)), target)
@@ -1244,19 +1250,6 @@ extension FolderContents {
             menu.addItem(.separator())
             add(menu, "Show in Enclosing Folder", #selector(ctxShowInEnclosingFolder(_:)), target)
         }
-        // Links to S3 objects (not folders/prefixes): a plain public link at the
-        // bucket's public address, and a presigned temporary one (which works on
-        // private objects too, and expires).
-        if item.url.scheme == S3Location.scheme && !isFolder {
-            menu.addItem(.separator())
-            add(menu, "Copy Public Link", #selector(ctxCopyPublicLink(_:)), target)
-            add(menu, "Copy Temporary Link…", #selector(ctxDownloadLink(_:)), target)
-        }
-        // The public address is a property of the bucket, so it's set on the bucket.
-        if isFolder && S3PublicLinkCommand.isBucket(item.url) {
-            menu.addItem(.separator())
-            add(menu, "Set Public Address…", #selector(ctxSetPublicAddress(_:)), target)
-        }
         menu.addItem(.separator())
         add(menu, "Cut", #selector(ctxCut(_:)), target, enabled: canRemoveSelection)
         add(menu, "Copy", #selector(ctxCopy(_:)), target)
@@ -1272,11 +1265,27 @@ extension FolderContents {
         }
         add(menu, "Duplicate", #selector(ctxDuplicate(_:)), target, enabled: canDuplicateSelection)
         menu.addItem(.separator())
+        add(menu, "Copy Path", #selector(ctxCopyPath(_:)), target)
+        // Links to S3 items sit with the other Copy commands, as in the folder
+        // tree's and the empty-space menus: a plain public link at the bucket's
+        // public address (objects and folders alike — a folder link opens the page
+        // the site serves for it), and, for objects only, a presigned temporary one
+        // (works on private objects too, and expires; a folder has no object to sign).
+        if item.url.scheme == S3Location.scheme, case .prefix = S3Location.parse(item.url) {
+            add(menu, "Copy Public Link", #selector(ctxCopyPublicLink(_:)), target)
+            if !isFolder {
+                add(menu, "Copy Temporary Link…", #selector(ctxDownloadLink(_:)), target)
+            }
+            // The public address is a property of the bucket, so it's set on the bucket.
+            if isFolder && S3PublicLinkCommand.isBucket(item.url) {
+                add(menu, "Set Public Address…", #selector(ctxSetPublicAddress(_:)), target)
+            }
+        }
+        menu.addItem(.separator())
         add(menu, "Rename", #selector(ctxRename(_:)), target, enabled: canRenameSelection)
         add(menu, "Move to Trash", #selector(ctxTrash(_:)), target, enabled: canRemoveSelection)
         menu.addItem(.separator())
         add(menu, "Reveal in Finder", #selector(ctxReveal(_:)), target)
-        add(menu, "Copy Path", #selector(ctxCopyPath(_:)), target)
         if isFolder {
             menu.addItem(.separator())
             if Favorites.shared.contains(item.url) {
@@ -1359,6 +1368,11 @@ extension FolderContents {
         let urls = selectedURLs()
         let force = NSEvent.modifierFlags.contains(.option)
         MainActor.assumeIsolated { S3PublicLinkCommand.copy(urls, forcePrompt: force) }
+    }
+    @objc func ctxCopyPublicLinkFolder(_ sender: Any?) {
+        guard let folder else { return }
+        let force = NSEvent.modifierFlags.contains(.option)
+        MainActor.assumeIsolated { S3PublicLinkCommand.copy([folder], forcePrompt: force) }
     }
     @objc func ctxSetPublicAddress(_ sender: Any?) {
         guard let url = selectedURLs().first(where: S3PublicLinkCommand.isBucket) else { return }

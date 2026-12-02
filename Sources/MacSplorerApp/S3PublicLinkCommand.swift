@@ -14,20 +14,18 @@ import MacSplorerS3
 @MainActor
 enum S3PublicLinkCommand {
 
-    /// Copy public links for the S3 objects among `urls` (one per line). Folders
-    /// and non-S3 items are skipped. With `forcePrompt` (Option held), the bucket's
-    /// address is asked for again first.
+    /// Copy public links for the S3 items among `urls` (one per line): objects,
+    /// folders (link ends in `/`, which works where the site serves an index page
+    /// for a folder address) and buckets (the public address itself). Non-S3 items
+    /// are skipped. With `forcePrompt` (Option held), the bucket's address is asked
+    /// for again first.
     static func copy(_ urls: [URL], forcePrompt: Bool) {
-        let objects: [(profile: String, bucket: String, key: String)] = urls.compactMap { url in
-            guard case .prefix(let profile, let bucket, let key) = S3Location.parse(url),
-                  !key.isEmpty, !key.hasSuffix("/") else { return nil }
-            return (profile, bucket, key)
+        let located: [(url: URL, profile: String, bucket: String, key: String)] = urls.compactMap { url in
+            guard case .prefix(let profile, let bucket, let key) = S3Location.parse(url) else { return nil }
+            return (url, profile, bucket, key)
         }
-        guard let first = objects.first,
-              let firstURL = urls.first(where: {
-                  if case .prefix(_, _, let k) = S3Location.parse($0) { return !k.isEmpty && !k.hasSuffix("/") }
-                  return false
-              }) else { return }
+        let objects = located.map { (profile: $0.profile, bucket: $0.bucket, key: $0.key) }
+        guard let first = objects.first, let firstURL = located.first?.url else { return }
         Task { @MainActor in
             var bases: [String: String] = [:]
             for object in objects where bases[object.bucket] == nil {
@@ -129,6 +127,7 @@ enum S3PublicLinkCommand {
         let session = URLSession(configuration: .ephemeral)
         defer { session.finishTasksAndInvalidate() }
 
+        let isFolder = key.isEmpty || key.hasSuffix("/")
         let status: Int
         let mime: String?
         do {
@@ -144,6 +143,11 @@ enum S3PublicLinkCommand {
         guard (200..<400).contains(status) else {
             let reason: String
             switch status {
+            case 403 where isFolder:
+                reason = "was refused (403 Forbidden) — the site doesn’t serve a page for this folder "
+                    + "(no index.html in it, or the bucket isn’t public at this address)"
+            case 404 where isFolder:
+                reason = "wasn’t found there (404 Not Found) — the site doesn’t serve a page for this folder"
             case 403: reason = "was refused (403 Forbidden) — the file isn’t public at this address"
             case 404: reason = "wasn’t found there (404 Not Found)"
             default: reason = "failed (HTTP \(status))"
@@ -152,7 +156,9 @@ enum S3PublicLinkCommand {
                    retry: retry)
             return
         }
-        // Works — but will a browser play/show it, or download it?
+        // Works — but will a browser play/show it, or download it? (A folder's page
+        // is whatever the site serves for it; there's no stored type to fix.)
+        guard !isFolder else { return }
         let ext = (key as NSString).pathExtension
         guard let type = UTType(filenameExtension: ext),
               type.conforms(to: .audiovisualContent) || type.conforms(to: .html)

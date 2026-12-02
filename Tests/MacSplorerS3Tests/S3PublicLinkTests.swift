@@ -1,4 +1,5 @@
 import Testing
+import Foundation
 @testable import MacSplorerS3
 
 /// Copy Public Link turns an object key into a URL path by hand, so the encoding
@@ -19,6 +20,22 @@ struct S3PublicLinkTests {
     @Test func linkJoinsBaseAndEncodedKey() {
         let url = S3PublicLink.link(base: "https://ryland.net/", key: "media/My Video.mp4")
         #expect(url?.absoluteString == "https://ryland.net/media/My%20Video.mp4")
+    }
+
+    @Test func folderLinksKeepTheirTrailingSlash() {
+        // Folder rows carry directory URLs; their key ends in "/", and so must the
+        // link, or a site that serves index pages answers 403/redirects instead.
+        let folder = S3Location.childFolderURL(
+            under: URL(string: "s3://p/www.example.com/media/")!, name: "My Folder")
+            .appendingPathComponent("Sub Folder", isDirectory: true)
+        guard case .prefix(_, _, let key) = S3Location.parse(folder) else {
+            Issue.record("not a prefix"); return
+        }
+        #expect(S3PublicLink.link(base: "https://example.com/", key: key)?.absoluteString
+                == "https://example.com/media/My%20Folder/Sub%20Folder/")
+        // The bucket itself links to its public address.
+        #expect(S3PublicLink.link(base: "https://example.com/", key: "")?.absoluteString
+                == "https://example.com/")
     }
 
     @Test func defaultBaseUsesPathStyleForDottedBuckets() {

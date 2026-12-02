@@ -6,7 +6,7 @@ extensions*, Date Modified, Type, Size) on the right, and a copyable full-path
 address bar on top — the things that feel missing when you come to Finder from
 Windows.
 
-> **Status:** v0.13.2.
+> **Status:** v0.13.3.
 
 ## Download
 
@@ -231,7 +231,8 @@ Inside a bucket, **New Folder** writes a zero-byte `name/` marker, the same
 convention the AWS console uses — which is also how an empty folder can exist in
 a store that has no folders.
 
-**Sharing a link.** Right-click an object for two kinds of link.
+**Sharing a link.** Right-click an object for two kinds of link; a folder or
+bucket gets the public one.
 
 **Copy Public Link** copies a plain, permanent link for a bucket that's served
 publicly — usually through CloudFront at your own domain. The first time, it asks
@@ -242,7 +243,11 @@ while choosing Copy Public Link. Names are percent-encoded properly (spaces, `+`
 `#` and non-English letters included). After copying, MacSplorer requests the link
 anonymously, as a browser would, and tells you if it doesn't work — or if the file
 would download rather than play because of the content type stored on it, which a
-public link can't override.
+public link can't override. On a folder, the link ends in `/` and opens whatever
+page the site serves for that folder — typically its `index.html`, when the
+bucket is served as a website or through CloudFront; MacSplorer says so if the
+site has no page there. A temporary link is for objects only: a folder has no
+object to sign.
 
 **Copy Temporary Link…** creates a presigned URL, which works for private objects
 too and expires: pick how long it lasts, whether the browser should display the

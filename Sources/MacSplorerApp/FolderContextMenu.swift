@@ -9,7 +9,7 @@ final class FolderMenuAction: NSObject {
         case open, openInNewWindow, openInTerminal
         case cut, copy, pasteInto, duplicate, rename, trash
         case reveal, copyPath, addFavorite, removeFavorite
-        case eject, getInfo, calculateSizes, setPublicAddress
+        case eject, getInfo, calculateSizes, copyPublicLink, setPublicAddress
     }
     let kind: Kind
     let url: URL
@@ -69,14 +69,19 @@ enum FolderContextMenu {
         menu.addItem(paste)
         add("Duplicate", .duplicate, enabled: canAddBeside)
         menu.addItem(.separator())
+        // The Copy commands together, as in the details pane's menus.
+        add("Copy Path", .copyPath)
+        if url.scheme == S3Location.scheme, case .prefix = S3Location.parse(url) {
+            add("Copy Public Link", .copyPublicLink)
+            if S3PublicLinkCommand.isBucket(url) {
+                add("Set Public Address…", .setPublicAddress)
+            }
+        }
+        menu.addItem(.separator())
         add("Rename", .rename, enabled: LocationPermissions.canRename(url))
         add("Move to Trash", .trash, enabled: canRemove)
         menu.addItem(.separator())
         add("Reveal in Finder", .reveal)
-        add("Copy Path", .copyPath)
-        if S3PublicLinkCommand.isBucket(url) {
-            add("Set Public Address…", .setPublicAddress)
-        }
         menu.addItem(.separator())
         if Favorites.shared.contains(url) {
             add("Remove from Favorites", .removeFavorite)
@@ -140,6 +145,9 @@ enum FolderContextMenu {
         case .eject: eject(url)
         case .getInfo: (NSApp.delegate as? AppDelegate)?.presentGetInfo(for: url)
         case .calculateSizes: (NSApp.delegate as? AppDelegate)?.calculateFolderSizes(for: url)
+        case .copyPublicLink:
+            let force = NSEvent.modifierFlags.contains(.option)
+            MainActor.assumeIsolated { S3PublicLinkCommand.copy([url], forcePrompt: force) }
         case .setPublicAddress:
             // Menu actions run on the main thread; say so to the compiler.
             MainActor.assumeIsolated { S3PublicLinkCommand.setAddress(forBucketURL: url) }
